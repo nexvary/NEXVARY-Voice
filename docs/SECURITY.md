@@ -1,9 +1,9 @@
 # Security & privacy
 
-- Python server binds to `127.0.0.1` by default. Bind to `0.0.0.0` only on a trusted lab network after enabling bearer auth and network restrictions. Always use TLS for access from outside the device; never expose plain HTTP/TTS streams over the internet.
-- Configure `NEXVARY_API_TOKEN` using environment variables / secret manager, never commit credentials. This is an initial shared-key mechanism, **not** multi-user session auth.
-- Android release builds disallow cleartext HTTP. Debug builds allow it for local development only.
-- Android speech recognition may send audio to the OS service/provider. Do not describe it as offline or private by default.
+- `python -m voice_engine.server` listens on `127.0.0.1` by default. A network listener requires `NEXVARY_API_TOKEN` and a TLS certificate and key. Set the token through the environment or a secret manager. For a local TLS reverse proxy, keep the engine on loopback. The packaged Docker deployment allows HTTP on the isolated container interface and publishes the port to host loopback. Put HTTPS/WSS at the proxy before accepting network traffic.
+- Android release requires HTTPS/WSS. The debug conversation client supports HTTP on loopback and the emulator host address `10.0.2.2`. Connection checks verify API access before showing the engine as connected. Model availability is checked when the selected pair is used.
+- The desktop phone bridge offers QR pairing on a private LAN address. The QR carries a single-use code valid for three minutes and the SHA-256 fingerprint of the bridge’s TLS certificate. Android stores the resulting session encrypted with a Keystore key for up to eight hours. Stopping the desktop bridge revokes its sessions. Forgetting the computer on Android clears this phone’s local credentials. A restarted bridge requires a fresh scan.
+- Android speech recognition may send captured audio to its provider. Recorded text can be reviewed before submission. Android TTS output follows system audio routing and the installed voice. Verify microphone permission, QR scanning, expiry/revocation, and audible playback on a physical phone. Verify Bluetooth separately if it is used.
 - No transcript persistence is implemented. Future telemetry must avoid plaintext audio/transcripts without consent and retention settings.
 - Reused/transformed voice identities require permission; document applicable model and voice licenses.
 - WebSocket text prototype has basic size validation but no production-ready rate limiting, quota, anti-abuse controls, or per-room authorization.

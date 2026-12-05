@@ -2,13 +2,13 @@
 
 **Professional Android voice-translation studio with an isolated Ubuntu translation service.**
 
-> Status: **v0.3 audio-capable development release**, not a finished simultaneous interpreter. Android now has a premium four-tab Material3 Compose Arabic RTL interface, turn-taking speech translation, voice preview, server connectivity tests, and SRT import/translation/export. Real translation requires separately installed Argos Translate language models. Recorded-video translated-speech dubbing and segmented WebSocket speech turns now have executable implementations. These require manually installed ASR/translation/TTS models, and have not been validated on real multilingual production footage or physical two-phone hardware.
+> Android **0.6.1** connects to Python engine **0.6.2** for turn-based text and speech translation. The text path accepts typed text or a transcript from Android speech recognition. It shows the original and translated text and requests playback from Android Text-to-Speech. The engine needs separately installed Argos language packs. Direct microphone streaming uses segmented audio and additional models.
 
 ## Modules
 
 | Module | Current implementation | Planned next |
 | --- | --- | --- |
-| Android interpreter | Premium Compose UI, typed or speech-recognized turns, direction swap, HTTPS translation API, system TTS | QR two-phone pairing, speaker diarization, local engine |
+| Android interpreter | Compose UI with Arabic RTL, typed or speech-recognized turns, direction swap, HTTPS, desktop QR pairing and system TTS | Physical-device verification |
 | Python translation engine | FastAPI text translation, Argos installed-model backend, explicit errors, optional token, text and segmented PCM16 audio WebSocket with optional Whisper ASR + Piper speech output | Latency optimization, model benchmarking |
 | Live broadcast | Android microphone PCM16 transport, desktop microphone client and half-duplex translated TTS | Faster streaming, OBS virtual-mic adapter and low latency |
 | Recorded video | Android SRT import/export; offline Whisper/Argos/Piper (or opt-in Edge online) auto-dubbing to MP4+SRT | Speaker diarization, voice cloning with consent, quality alignment |
@@ -23,7 +23,7 @@ cd engine
 python -m venv .venv
 . .venv/bin/activate
 pip install -e ".[dev]"
-uvicorn voice_engine.api:app --host 127.0.0.1 --port 8000
+python -m voice_engine.server --host 127.0.0.1 --port 8000
 ```
 
 On Windows activate with `.venv\Scripts\activate` instead.
@@ -57,16 +57,23 @@ Read [deploy/ubuntu/README.md](deploy/ubuntu/README.md). **No remote server inst
 
 ## Android
 
-Open `android/` in Android Studio with JDK 17 and Android SDK 35. Build with Gradle 8.9:
+Open `android/` in Android Studio with JDK 17, Android SDK 35, Build Tools 35.0.0 and Gradle 8.9.
 
 ```sh
 cd android
-gradle :app:assembleDebug :app:testDebugUnitTest
+gradle :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
+gradle :app:connectedDebugAndroidTest  # Run with an API 35 emulator or connected test device
 ```
 
-The debug build permits cleartext for local Wi-Fi development only, and defaults to the Android emulator's host address `http://10.0.2.2:8000`. On a physical phone configure your **own** reachable HTTPS endpoint; Android release builds reject HTTP. The engine binds loopback by default. To connect across LAN requires an explicitly configured local bind, firewall rules, and appropriate authentication. Text entry still works if Android voice recognition is absent. Bluetooth output follows Android system routing; it is not yet a custom low-level Bluetooth controller.
+For a debug install, run `adb install -r app/build/outputs/apk/debug/app-debug.apk`. The emulator can use `http://10.0.2.2:8000` to reach the default loopback engine. The conversation client limits debug HTTP to local addresses. On a physical phone, scan the computer’s QR code on the same Wi-Fi or enter a reachable HTTPS endpoint and its bearer token. The release build requires HTTPS and the release APK needs the owner’s signing key before distribution.
 
-For complete microphone and full-video commands see [Audio workflows](docs/AUDIO_WORKFLOWS.md).\n\n## Other commands
+Open **Conversation**, choose distinct languages, then type or record a sentence. Android speech recognition may send audio to its provider. Review the transcript and select **Translate and speak**. Playback uses the installed Android TTS voice and the current Android audio output. The connection check verifies API access. Translation itself requires the selected Argos language packs.
+
+**بالعربية:** ابنِ التطبيق بالأوامر أعلاه وثبّت نسخة الاختبار بأمر `adb install`. على هاتف فعلي، امسح QR من الكمبيوتر على شبكة Wi‑Fi نفسها أو أدخل رابط HTTPS ورمز المصادقة في الإعدادات. افتح المحادثة واختر لغتين مختلفتين، ثم اكتب الجملة أو سجّلها وراجع النص واضغط **ترجم وانطق**. قد ترسل خدمة Android للتعرّف على الكلام الصوت إلى مزوّدها. يعتمد النطق على صوت Android المثبّت، وتعتمد الترجمة على حزم Argos للغتين. يحتاج توزيع نسخة الإصدار إلى توقيع المالك.
+
+See [Android pairing and transport](docs/SECURITY.md) and [audio workflows](docs/AUDIO_WORKFLOWS.md).
+
+## Other commands
 
 ```sh
 cd engine
