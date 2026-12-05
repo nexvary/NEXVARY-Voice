@@ -51,7 +51,11 @@ data class PairingPayload(val endpoint: String, val fingerprint: String, val cod
 }
 
 object ComputerPairing {
-    data class Session(val endpoint:String,val fingerprint:String,val token:String,val expires:Long)
+    data class Session(val endpoint:String,val fingerprint:String,val token:String,val expires:Long) {
+        fun isExpired(now: Long = System.currentTimeMillis()) = now >= expires
+    }
+
+    @Volatile
     var active:Session?=null
         private set
     private const val ALIAS="nexvary-computer-pairing"
@@ -70,7 +74,8 @@ object ComputerPairing {
     fun connection(url:String):HttpURLConnection {
         val conn=URL(url).openConnection() as HttpURLConnection
         conn.instanceFollowRedirects=false
-        active?.takeIf { System.currentTimeMillis()<it.expires && url.startsWith(it.endpoint+"/") }?.let {
+        active?.takeIf { url.startsWith(it.endpoint + "/") }?.let {
+            check(!it.isExpired()) { "انتهت جلسة الاقتران. أعد مسح QR." }
             require(conn is HttpsURLConnection)
             conn.sslSocketFactory=tls(trust(it.fingerprint)).socketFactory
         }
@@ -78,7 +83,8 @@ object ComputerPairing {
     }
     fun client(endpoint:String):OkHttpClient.Builder {
         val builder=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        active?.takeIf { it.endpoint==endpoint.trimEnd('/') && System.currentTimeMillis()<it.expires }?.let {
+        active?.takeIf { it.endpoint == endpoint }?.let {
+            check(!it.isExpired()) { "انتهت جلسة الاقتران. أعد مسح QR." }
             val manager=trust(it.fingerprint)
             builder.sslSocketFactory(tls(manager).socketFactory,manager)
         }
@@ -106,7 +112,7 @@ object ComputerPairing {
             val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
             val data=JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
             val session=Session(data.getString("endpoint"),data.getString("fingerprint"),data.getString("token"),data.getLong("expires"))
-            if(session.expires<=System.currentTimeMillis()) { forget(context);return null }
+            if(session.isExpired()) { forget(context);return null }
             active=session;return session
         } catch(_:Exception) { forget(context);return null }
     }
@@ -123,10 +129,24 @@ object ComputerPairing {
         try {
             conn.outputStream.use { it.write(JSONObject().put("code",payload.code).toString().toByteArray(Charsets.UTF_8)) }
             require(conn.responseCode==200) { "انتهت صلاحية الرمز أو تعذر الاتصال. اعرض QR جديدًا وتأكد من نفس Wi-Fi." }
-            val body=conn.inputStream.bufferedReader().use { it.readText() };require(body.length<=1024)
-            val response=JSONObject(body);val token=response.getString("token")
+            val body = conn.inputStream.bufferedReader().use { reader ->
+                val buffer = CharArray(1025)
+                var length = 0
+                while (length < buffer.size) {
+                    val count = reader.read(buffer, length, buffer.size - length)
+                    if (count == -1) break
+                    length += count
+                }
+                require(length <= 1024)
+                String(buffer, 0, length)
+            }
+            val response = JSONObject(body)
+            val token = response.getString("token")
             require(Regex("[A-Za-z0-9_-]{40,64}").matches(token))
-            val session=Session(payload.endpoint,payload.fingerprint,token,System.currentTimeMillis()+response.getLong("expires_in")*1000)
+            val lifetime = response.getLong("expires_in")
+            require(lifetime in 1..28_800)
+            val session = Session(payload.endpoint, payload.fingerprint, token,
+                System.currentTimeMillis() + lifetime * 1000)
             save(context,session);active=session;return session
         } finally { conn.disconnect() }
     }

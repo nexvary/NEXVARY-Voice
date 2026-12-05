@@ -6,6 +6,7 @@ import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.content.pm.ApplicationInfo
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -36,10 +37,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 private val Ink = Color(0xFF090F1D)
 private val Panel = Color(0xFF111E34)
@@ -73,7 +81,7 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
         config.setLocale(locale);config.setLayoutDirection(locale)
         baseContext.createConfigurationContext(config)
     }
-    val paired = remember { ComputerPairing.restore(context) }
+    var paired by remember { mutableStateOf(ComputerPairing.restore(context)) }
     val prefs = remember { context.getSharedPreferences("voice_config", Context.MODE_PRIVATE) }
     val live = remember { LiveStreamController(context.applicationContext) }
     var requestLive by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -82,7 +90,22 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
         else live.stateMessage("تم رفض إذن الميكروفون.")
         requestLive = null
     }
-    DisposableEffect(live) { onDispose { live.release() } }
+    DisposableEffect(live) {
+        val lifecycle = (baseContext as? ComponentActivity)?.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                requestLive = null
+                live.stop()
+                audio.stop()
+                audio.stopPlayback()
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            live.release()
+        }
+    }
     val debug = remember { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var endpoint by rememberSaveable {
@@ -110,17 +133,37 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
     var videoComplete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val pair = Direction(from, to)
+    var speechPage by rememberSaveable { mutableIntStateOf(1) }
+
+    LaunchedEffect(paired) {
+        val session = paired ?: return@LaunchedEffect
+        delay((session.expires - System.currentTimeMillis()).coerceAtLeast(0))
+        live.stop()
+        ComputerPairing.forget(context)
+        paired = null
+        token = ""
+        endpoint = ""
+        connected = false
+        status = "انتهت جلسة الاقتران. أعد مسح QR."
+    }
     val scanComputer = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let { raw ->
             scope.launch {
                 busy=true;status="جارٍ التحقق من شهادة الكمبيوتر والاقتران…"
                 try {
                     val session=withContext(Dispatchers.IO) { ComputerPairing.pair(context,PairingPayload.parse(raw)) }
-                    endpoint=session.endpoint;token=session.token
-                    prefs.edit().putString("endpoint",endpoint).apply()
-                    connected=withContext(Dispatchers.IO) { TranslationClient.health(endpoint,token) }
-                    status="تم الاقتران الآمن. يمكنك استخدام الترجمة والصوت والدبلجة عبر الكمبيوتر."
-                } catch (_:Exception) {
+                    live.stop()
+                    paired = session
+                    endpoint = session.endpoint
+                    token = session.token
+                    connected = withContext(Dispatchers.IO) {
+                        TranslationClient.health(session.endpoint, session.token) == EngineConnection.VERIFIED
+                    }
+                    status = if (connected == true) "تم الاقتران الآمن وتحقق اتصال المحرك."
+                        else "تم الاقتران، لكن محرك الترجمة غير جاهز."
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
                     connected=false;status="تعذر الاقتران. اعرض QR جديدًا، وتأكد من نفس Wi-Fi وعدم منع الاتصال بواسطة Firewall. لا تعطل الحماية."
                 } finally { busy=false }
             }
@@ -132,24 +175,34 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
         if (input.isBlank()) { status = "اكتب النص أو سجّله أولًا."; return }
         if (!pair.isValid()) { status = "اختر لغتين مختلفتين."; return }
         busy = true
+        val requestEndpoint = endpoint
+        val requestToken = token
+        live.stop()
+        if (preview) previewResult = null else conversationResult = null
         status = "جارٍ إرسال الجملة إلى محرك الترجمة…"
         scope.launch {
             try {
                 val answer = withContext(Dispatchers.IO) {
-                    TranslationClient.translate(endpoint, token, input, pair)
+                    TranslationClient.translate(requestEndpoint, requestToken, input, pair)
                 }
+                if (requestEndpoint != endpoint || requestToken != token) return@launch
                 if (preview) previewResult = answer else conversationResult = answer
-                status = "اكتملت ترجمة الجملة. ستسمع الصوت إذا كانت حزمة النطق متاحة."
-                audio.speak(answer.translatedText, answer.target)
+                status = "اكتملت ترجمة الجملة."
+                val activity = baseContext as? ComponentActivity
+                if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) != false) {
+                    audio.speak(answer.translatedText, answer.target)
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                status = "تعذر إتمام الترجمة: " + (e.message ?: "خطأ غير معروف")
+                status = voiceConnectionError(e)
             } finally { busy = false }
         }
     }
 
     LaunchedEffect(audio.captureId) {
         if (audio.captureId > 0) {
-            if (page == 2) previewInput = audio.recognized
+            if (speechPage == 2) previewInput = audio.recognized
             else conversationInput = audio.recognized
         }
     }
@@ -268,10 +321,18 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                         label = { Text(ui("كلام المتحدث")) }, minLines = 3,
                                         colors = inputColors()
                                     )
-                                    ActionButton("التحدث بالميكروفون", Icons.Rounded.Mic, false,
-                                        audio.listening) {
+                                    Text(ui("قد ترسل خدمة التعرف في Android الصوت إلى مزود الخدمة عبر الشبكة."), color = Muted)
+                                    ActionButton(
+                                        if (audio.listening) "إيقاف التسجيل" else "التحدث بالميكروفون",
+                                        if (audio.listening) Icons.Rounded.Stop else Icons.Rounded.Mic, false, false
+                                    ) {
                                         if (audio.listening) audio.stop()
-                                        else onListen(languageTag(from))
+                                        else {
+                                            live.stop()
+                                            audio.stopPlayback()
+                                            speechPage = 1
+                                            onListen(languageTag(from))
+                                        }
                                     }
                                     ActionButton("ترجم وانطق", Icons.Rounded.Translate, true, busy) {
                                         doTranslate(conversationInput, false)
@@ -292,6 +353,7 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                         else {
                                             val startStream = {
                                                 audio.stop()
+                                                audio.stopPlayback()
                                                 live.start(endpoint, token, from, to)
                                             }
                                             if (ContextCompat.checkSelfPermission(
@@ -330,8 +392,17 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                         modifier = Modifier.fillMaxWidth(),
                                         label = { Text(ui("تعليقك الصوتي")) }, minLines = 2, colors = inputColors()
                                     )
-                                    ActionButton("تسجيل جملة", Icons.Rounded.Mic, false, audio.listening) {
-                                        if (audio.listening) audio.stop() else onListen(languageTag(from))
+                                    ActionButton(
+                                        if (audio.listening) "إيقاف التسجيل" else "تسجيل جملة",
+                                        if (audio.listening) Icons.Rounded.Stop else Icons.Rounded.Mic, false, false
+                                    ) {
+                                        if (audio.listening) audio.stop()
+                                        else {
+                                            live.stop()
+                                            audio.stopPlayback()
+                                            speechPage = 2
+                                            onListen(languageTag(from))
+                                        }
                                     }
                                     ActionButton("معاينة التعليق المترجم", Icons.Rounded.VolumeUp, true, busy) {
                                         doTranslate(previewInput, true)
@@ -475,10 +546,10 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                         scanComputer.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                             .setPrompt(UiStrings.render("امسح رمز NEXVARY الظاهر على الكمبيوتر",context)).setBeepEnabled(false).setOrientationLocked(false))
                                     }
-                                    if(ComputerPairing.active!=null) {
+                                    if (paired != null) {
                                         Text(ui("الكمبيوتر مقترن؛ مفتاح الاتصال محفوظ مشفرًا. تنتهي الجلسة بعد 8 ساعات أو عند إيقاف الربط."),color=Aqua)
                                         ActionButton("نسيان الكمبيوتر وإيقاف المحادثة",Icons.Rounded.LinkOff,false,busy) {
-                                            live.stop();ComputerPairing.forget(context);token="";endpoint="";connected=null
+                                            live.stop(); ComputerPairing.forget(context); paired = null; token = ""; endpoint = ""; connected = null
                                             prefs.edit().remove("endpoint").apply();status="تم نسيان الكمبيوتر. أعد مسح QR للربط."
                                         }
                                     } else {
@@ -504,16 +575,30 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                     )
                                     }
                                     ActionButton("اختبار اتصال الخادم", Icons.Rounded.Cloud, true, busy) {
+                                        val requestEndpoint = endpoint
+                                        val requestToken = token
                                         scope.launch {
                                             busy = true
                                             try {
-                                                connected = withContext(Dispatchers.IO) {
-                                                    TranslationClient.health(endpoint, token)
+                                                val connection = withContext(Dispatchers.IO) {
+                                                    TranslationClient.health(requestEndpoint, requestToken)
                                                 }
-                                                status = if (connected == true) "الخادم متصل؛ تحقق من تثبيت نماذج الترجمة." else "الخادم الخفيف يستجيب لكن عامل الترجمة غير متصل أو غير جاهز."
+                                                if (requestEndpoint != endpoint || requestToken != token) return@launch
+                                                connected = when (connection) {
+                                                    EngineConnection.VERIFIED -> true
+                                                    EngineConnection.GATEWAY_CONFIGURED -> null
+                                                    EngineConnection.UNAVAILABLE -> false
+                                                }
+                                                status = when (connection) {
+                                                    EngineConnection.VERIFIED -> "الخادم متصل؛ تحقق من تثبيت نماذج الترجمة."
+                                                    EngineConnection.GATEWAY_CONFIGURED -> "استجابت البوابة. جرّب الترجمة للتحقق من جاهزية العامل."
+                                                    EngineConnection.UNAVAILABLE -> "المحرك أو عامل الترجمة غير جاهز."
+                                                }
+                                            } catch (e: CancellationException) {
+                                                throw e
                                             } catch (e: Exception) {
                                                 connected = false
-                                                status = "فشل الاتصال: " + (e.message ?: "خطأ غير معروف")
+                                                status = voiceConnectionError(e)
                                             } finally { busy = false }
                                         }
                                     }
@@ -539,6 +624,14 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
             }
         }
     }
+}
+
+private fun voiceConnectionError(error: Exception): String = when (error) {
+    is SocketTimeoutException -> "انتهت مهلة الاتصال. تحقق من تشغيل المحرك ثم أعد المحاولة."
+    is UnknownHostException, is ConnectException -> "تعذر الوصول إلى الخادم. تحقق من العنوان والاتصال بالشبكة."
+    is SSLException -> "تعذر التحقق من شهادة الخادم. تحقق من رابط HTTPS أو أعد مسح QR."
+    is IllegalArgumentException, is IllegalStateException -> error.message ?: "تعذر إتمام طلب الترجمة."
+    else -> "انقطع الاتصال أو تعذر قراءة نتيجة الترجمة. أعد المحاولة."
 }
 
 private fun languageTag(code: String): String =
@@ -723,6 +816,8 @@ private fun ResultCard(result: VoiceResult?, audio: VoiceAudioController, onRepl
         if (result == null) {
             Text(ui("ستظهر الترجمة هنا فور إتمام الطلب."), color = Muted)
         } else {
+            Text(ui("العبارة الأصلية"), color = Muted)
+            Text(result.originalText, color = Silver)
             Text(result.translatedText, fontSize = 21.sp, color = Silver,
                 fontWeight = FontWeight.Medium, lineHeight = 32.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

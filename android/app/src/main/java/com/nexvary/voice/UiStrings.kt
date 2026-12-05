@@ -6,6 +6,22 @@ import androidx.compose.ui.platform.LocalContext
 /** Localizes interface messages only; does not translate user transcripts. */
 object UiStrings {
     private val entries = linkedMapOf(
+        "قد ترسل خدمة التعرف في Android الصوت إلى مزود الخدمة عبر الشبكة." to R.string.recognition_provider,
+        "إيقاف التسجيل" to R.string.stop_recording,
+        "اكتملت ترجمة الجملة." to R.string.translation_complete,
+        "رفض الخادم المصادقة. تحقق من مفتاح الخادم أو أعد مسح QR." to R.string.engine_authentication_failed,
+        "لم يقبل الخادم النص أو اللغات المختارة." to R.string.engine_rejected_turn,
+        "المحرك أو نموذج اللغة غير متاح. تحقق من تثبيت النماذج وتشغيل المحرك." to R.string.engine_model_unavailable,
+        "تم الاقتران الآمن وتحقق اتصال المحرك." to R.string.paired_engine_verified,
+        "تم الاقتران، لكن محرك الترجمة غير جاهز." to R.string.paired_engine_unavailable,
+        "انتهت جلسة الاقتران. أعد مسح QR." to R.string.pairing_session_expired,
+        "استجابت البوابة. جرّب الترجمة للتحقق من جاهزية العامل." to R.string.gateway_configured,
+        "المحرك أو عامل الترجمة غير جاهز." to R.string.engine_unavailable,
+        "انتهت مهلة الاتصال. تحقق من تشغيل المحرك ثم أعد المحاولة." to R.string.engine_connection_timeout,
+        "تعذر الوصول إلى الخادم. تحقق من العنوان والاتصال بالشبكة." to R.string.engine_unreachable,
+        "تعذر التحقق من شهادة الخادم. تحقق من رابط HTTPS أو أعد مسح QR." to R.string.engine_tls_failed,
+        "تعذر اتصال خدمة التعرف بالشبكة. يمكنك إدخال النص يدويًا." to R.string.speech_network_failed,
+        "لغة التعرف الصوتي غير متاحة. يمكنك إدخال النص يدويًا." to R.string.speech_language_unavailable,
         "تم رفض إذن الميكروفون." to R.string.ui_000,
         "ابدأ باختبار الخادم من الإعدادات." to R.string.ui_001,
         "لم يتم اختيار ملف SRT" to R.string.ui_002,

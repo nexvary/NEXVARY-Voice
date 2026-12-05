@@ -146,4 +146,20 @@
     <string name="ui_143" formatted="false">"الترجمة جاهزة، لكن نطق الجهاز غير متاح."</string>
     <string name="ui_144" formatted="false">"صوت اللغة "</string>
     <string name="ui_145" formatted="false">" غير مثبت على الجهاز."</string>
+    <string name="recognition_provider">"قد ترسل خدمة التعرف في Android الصوت إلى مزود الخدمة عبر الشبكة."</string>
+    <string name="stop_recording">"إيقاف التسجيل"</string>
+    <string name="translation_complete">"اكتملت ترجمة الجملة."</string>
+    <string name="engine_authentication_failed">"رفض الخادم المصادقة. تحقق من مفتاح الخادم أو أعد مسح QR."</string>
+    <string name="engine_rejected_turn">"لم يقبل الخادم النص أو اللغات المختارة."</string>
+    <string name="engine_model_unavailable">"المحرك أو نموذج اللغة غير متاح. تحقق من تثبيت النماذج وتشغيل المحرك."</string>
+    <string name="paired_engine_verified">"تم الاقتران الآمن وتحقق اتصال المحرك."</string>
+    <string name="paired_engine_unavailable">"تم الاقتران، لكن محرك الترجمة غير جاهز."</string>
+    <string name="pairing_session_expired">"انتهت جلسة الاقتران. أعد مسح QR."</string>
+    <string name="gateway_configured">"استجابت البوابة. جرّب الترجمة للتحقق من جاهزية العامل."</string>
+    <string name="engine_unavailable">"المحرك أو عامل الترجمة غير جاهز."</string>
+    <string name="engine_connection_timeout">"انتهت مهلة الاتصال. تحقق من تشغيل المحرك ثم أعد المحاولة."</string>
+    <string name="engine_unreachable">"تعذر الوصول إلى الخادم. تحقق من العنوان والاتصال بالشبكة."</string>
+    <string name="engine_tls_failed">"تعذر التحقق من شهادة الخادم. تحقق من رابط HTTPS أو أعد مسح QR."</string>
+    <string name="speech_network_failed">"تعذر اتصال خدمة التعرف بالشبكة. يمكنك إدخال النص يدويًا."</string>
+    <string name="speech_language_unavailable">"لغة التعرف الصوتي غير متاحة. يمكنك إدخال النص يدويًا."</string>
 </resources>
