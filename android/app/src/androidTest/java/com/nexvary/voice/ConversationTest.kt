@@ -2,7 +2,9 @@ package com.nexvary.voice
 
 import android.content.Context
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.platform.app.InstrumentationRegistry
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
@@ -14,46 +16,45 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 class ConversationTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rule = createEmptyComposeRule()
 
     @Test fun showsOriginalAndTranslationThenReportsUnavailableModelAfterSwap() {
         MockWebServer().use { server ->
             server.start(InetAddress.getByName("127.0.0.1"), 0)
-            rule.runOnIdle {
-                val activity = rule.activity
-                activity.getSharedPreferences("interface_language", Context.MODE_PRIVATE)
-                    .edit().remove("language").apply()
-                activity.getSharedPreferences("voice_config", Context.MODE_PRIVATE)
-                    .edit().putString("endpoint", "http://127.0.0.1:${server.port}").apply()
-            }
-            rule.activityRule.scenario.recreate()
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            val languages = context.getSharedPreferences("interface_language", Context.MODE_PRIVATE)
+            val configuration = context.getSharedPreferences("voice_config", Context.MODE_PRIVATE)
+            val oldLanguage = languages.getString("language", null)
+            val oldEndpoint = configuration.getString("endpoint", null)
+            languages.edit().putString("language", "ar").commit()
+            configuration.edit().putString("endpoint", "http://127.0.0.1:${server.port}").commit()
             try {
-                server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
-                    JSONObject().put("original_text", "النص الأصلي من المحرك")
-                        .put("translated_text", "الترجمة التجريبية")
-                        .put("source_language", "hi").put("target_language", "ar").toString()
-                ))
-                rule.onNodeWithText("المحادثة").performClick()
-                rule.onNodeWithText("كلام المتحدث").performScrollTo().performTextInput("नमस्ते")
-                rule.onNodeWithText("ترجم وانطق").performScrollTo().performClick()
-                waitForText("الترجمة التجريبية")
-                rule.onNodeWithText("النص الأصلي من المحرك").performScrollTo().assertIsDisplayed()
-                assertTurn(server, "hi", "ar", "नमस्ते")
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                        JSONObject().put("original_text", "النص الأصلي من المحرك")
+                            .put("translated_text", "الترجمة التجريبية")
+                            .put("source_language", "hi").put("target_language", "ar").toString()
+                    ))
+                    rule.onNodeWithText("المحادثة").performClick()
+                    rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("नमस्ते")
+                    rule.onNodeWithText("ترجم وانطق").performScrollTo().performClick()
+                    assertTurn(server, "hi", "ar", "नमस्ते")
+                    waitForText("الترجمة التجريبية")
+                    rule.onNodeWithText("النص الأصلي من المحرك").performScrollTo().assertIsDisplayed()
 
-                server.enqueue(MockResponse().setResponseCode(503))
-                rule.onNodeWithContentDescription("تبديل اللغتين").performScrollTo().performClick()
-                rule.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("مرحبا")
-                rule.onNodeWithText("ترجم وانطق").performScrollTo().performClick()
-                val error = "المحرك أو نموذج اللغة غير متاح. تحقق من تثبيت النماذج وتشغيل المحرك."
-                waitForText(error)
-                rule.onNodeWithText(error).performScrollTo().assertIsDisplayed()
-                rule.onNodeWithText("الترجمة التجريبية").assertDoesNotExist()
-                assertTurn(server, "ar", "hi", "مرحبا")
-            } finally {
-                rule.runOnIdle {
-                    rule.activity.getSharedPreferences("voice_config", Context.MODE_PRIVATE)
-                        .edit().remove("endpoint").apply()
+                    server.enqueue(MockResponse().setResponseCode(503))
+                    rule.onNodeWithContentDescription("تبديل اللغتين").performScrollTo().performClick()
+                    rule.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("مرحبا")
+                    rule.onNodeWithText("ترجم وانطق").performScrollTo().performClick()
+                    assertTurn(server, "ar", "hi", "مرحبا")
+                    val error = "المحرك أو نموذج اللغة غير متاح. تحقق من تثبيت النماذج وتشغيل المحرك."
+                    waitForText(error)
+                    rule.onNodeWithText(error).performScrollTo().assertIsDisplayed()
+                    rule.onNodeWithText("الترجمة التجريبية").assertDoesNotExist()
                 }
+            } finally {
+                languages.edit().putString("language", oldLanguage).commit()
+                configuration.edit().putString("endpoint", oldEndpoint).commit()
             }
         }
     }
@@ -66,7 +67,7 @@ class ConversationTest {
 
     private fun assertTurn(server: MockWebServer, source: String, target: String, text: String) {
         val request = server.takeRequest(5, TimeUnit.SECONDS)
-        assertNotNull(request)
+        assertNotNull("The app did not reach the test translation server", request)
         requireNotNull(request)
         assertEquals("/v1/translate", request.path)
         val body = JSONObject(request.body.readUtf8())
