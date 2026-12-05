@@ -1,13 +1,17 @@
 """Text, subtitle and segmented speech-audio WebSocket API."""
 from __future__ import annotations
 
+import asyncio
 import hmac
+import ipaddress
 import json
 import os
 from functools import lru_cache
 
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File, Form
-from fastapi.responses import FileResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from .video_jobs import get_job_queue, MAX_UPLOAD_BYTES
 from starlette.concurrency import run_in_threadpool
 from .speech import AudioBackendUnavailable
@@ -81,12 +85,61 @@ def token_valid(header: str | None) -> bool:
     token = os.environ.get("NEXVARY_API_TOKEN")
     if not token:
         return True  # loopback-only development; never expose without token and TLS
-    return bool(header and hmac.compare_digest(header, f"Bearer {token}"))
+    return bool(header and hmac.compare_digest(header.encode(), f"Bearer {token}".encode()))
 
 
 def require_token(authorization: str | None = Header(default=None)) -> None:
     if not token_valid(authorization):
         raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+class EngineBoundary:
+    """Authenticate at the transport boundary, before parsing API request bodies."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in {"http", "websocket"}:
+            await self.app(scope, receive, send)
+            return
+        server = scope.get("server")
+        try:
+            bind_ip = ipaddress.ip_address(server[0]) if server else None
+        except ValueError:
+            bind_ip = None  # ASGI transports such as TestClient can use a synthetic host.
+        if bind_ip is not None and not bind_ip.is_loopback:
+            if not os.environ.get("NEXVARY_API_TOKEN", "").strip():
+                status, detail = 503, "Engine token required on network listeners"
+            elif scope["scheme"] not in {"https", "wss"} and not getattr(
+                scope["app"].state, "behind_local_tls_proxy", False
+            ):
+                status, detail = 426, "TLS required on network listeners"
+            else:
+                status = None
+            if status is not None:
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await JSONResponse({"detail": detail}, status)(scope, receive, send)
+                return
+        if scope["type"] == "http" and scope["path"].startswith("/v1/"):
+            headers = dict(scope["headers"])
+            authorization = headers.get(b"authorization", b"").decode("latin-1")
+            if not token_valid(authorization):
+                await JSONResponse({"detail": "Unauthorized"}, 401)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(EngineBoundary)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    if request.url.path == "/v1/translate":
+        return JSONResponse({"detail": "Invalid request fields"}, 422)
+    return await request_validation_exception_handler(request, exc)
 
 
 def process_turn(turn: Turn, translator: Translator) -> TranslationResult:
@@ -176,7 +229,12 @@ async def live_audio(websocket: WebSocket):
         return
     await websocket.accept()
     try:
-        hello = await websocket.receive_json()
+        hello_text = await asyncio.wait_for(websocket.receive_text(), timeout=10)
+        if len(hello_text) > 8192:
+            raise ValueError("Session parameters too large")
+        hello = json.loads(hello_text)
+        if not isinstance(hello, dict):
+            raise ValueError("Expected session parameters")
         source = Turn.validate_language(str(hello.get("source_language", "")))
         target = Turn.validate_language(str(hello.get("target_language", "")))
         if (source == target or hello.get("format") != "pcm_s16le"
@@ -207,17 +265,23 @@ async def live_audio(websocket: WebSocket):
                 await websocket.send_json({"type": "error", "message": str(exc)[:180]})
 
         while True:
-            incoming = await websocket.receive()
+            incoming = await asyncio.wait_for(websocket.receive(), timeout=90)
             if incoming["type"] == "websocket.disconnect":
                 return
             data = incoming.get("bytes")
             if data is None:
                 try:
-                    message = json.loads(incoming.get("text") or "{}")
+                    raw = incoming.get("text") or ""
+                    if len(raw) > 8192:
+                        raise ValueError("Control message too large")
+                    message = json.loads(raw)
+                    if not isinstance(message, dict):
+                        raise ValueError("Expected a control message")
                 except ValueError:
                     await websocket.send_json({"type": "error", "message": "Invalid control message"})
                     continue
                 if message.get("type") == "stop":
+                    await websocket.close(code=1000)
                     return
                 if message.get("type") == "flush":
                     if len(buffer) >= MIN_CHUNK_BYTES:
@@ -232,12 +296,12 @@ async def live_audio(websocket: WebSocket):
                 chunk = bytes(buffer[:CHUNK_BYTES])
                 del buffer[:CHUNK_BYTES]
                 await handle(chunk)
-    except (WebSocketDisconnect, KeyError, ValueError, TypeError):
-        # End malformed client sessions without traceback or transcript persistence.
-        try:
-            await websocket.close(code=1003)
-        except RuntimeError:
-            pass
+    except WebSocketDisconnect:
+        pass
+    except TimeoutError:
+        await websocket.close(code=1001, reason="Audio session idle")
+    except (KeyError, ValueError, TypeError):
+        await websocket.close(code=1003)
 
 
 @app.post("/v1/dub/jobs", status_code=202, dependencies=[Depends(require_token)])

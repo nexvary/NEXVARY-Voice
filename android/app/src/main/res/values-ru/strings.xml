@@ -146,4 +146,20 @@
     <string name="ui_143" formatted="false">"Перевод готов, но озвучивание на устройстве недоступно."</string>
     <string name="ui_144" formatted="false">"Голос для языка "</string>
     <string name="ui_145" formatted="false">" не установлен на устройстве."</string>
+    <string name="recognition_provider">"Служба распознавания речи Android может отправлять аудио своему поставщику по сети."</string>
+    <string name="stop_recording">"Остановить запись"</string>
+    <string name="translation_complete">"Перевод завершён."</string>
+    <string name="engine_authentication_failed">"Не удалось пройти аутентификацию. Проверьте токен API или отсканируйте новый QR-код."</string>
+    <string name="engine_rejected_turn">"Система перевода отклонила текст или выбранные языки."</string>
+    <string name="engine_model_unavailable">"Система перевода или языковая модель недоступна. Проверьте, что система запущена и модели установлены."</string>
+    <string name="paired_engine_verified">"Безопасное сопряжение выполнено, подключение к системе перевода проверено."</string>
+    <string name="paired_engine_unavailable">"Сопряжение выполнено. Система перевода недоступна."</string>
+    <string name="pairing_session_expired">"Срок действия сеанса сопряжения истёк. Отсканируйте новый QR-код."</string>
+    <string name="gateway_configured">"Шлюз ответил. Запустите перевод, чтобы проверить работу службы обработки."</string>
+    <string name="engine_unavailable">"Система или служба перевода недоступна."</string>
+    <string name="engine_connection_timeout">"Время ожидания соединения истекло. Проверьте, запущена ли система перевода, и повторите попытку."</string>
+    <string name="engine_unreachable">"Сервер недоступен. Проверьте его адрес и подключение к сети."</string>
+    <string name="engine_tls_failed">"Не удалось проверить сертификат сервера. Проверьте адрес HTTPS или отсканируйте новый QR-код."</string>
+    <string name="speech_network_failed">"Службе распознавания речи не удалось подключиться к сети. Текст можно ввести вручную."</string>
+    <string name="speech_language_unavailable">"Распознавание речи для этого языка недоступно. Текст можно ввести вручную."</string>
 </resources>

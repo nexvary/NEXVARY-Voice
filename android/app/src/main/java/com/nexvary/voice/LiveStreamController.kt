@@ -8,7 +8,8 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.AudioAttributes
 import android.media.MediaRecorder
-import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +19,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,7 +38,8 @@ class LiveStreamController(private val context: Context) {
     private val running = AtomicBoolean(false)
     private val playing = AtomicBoolean(false)
     private var client: OkHttpClient? = null
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
+    private val main = Handler(Looper.getMainLooper())
     private var capture: AudioRecord? = null
     private var speaker: AudioTrack? = null
     private var thread: Thread? = null
@@ -50,12 +53,23 @@ class LiveStreamController(private val context: Context) {
             state = "يلزم إذن الميكروفون."
             return
         }
-        val raw = url.trim().trimEnd('/')
-        val destination = when {
-            raw.startsWith("https://") -> "wss://" + raw.removePrefix("https://")
-            raw.startsWith("http://") && BuildConfig.DEBUG -> "ws://" + raw.removePrefix("http://")
-            else -> { state = "يلزم خادم HTTPS، باستثناء التجارب على نسخة Debug."; return }
-        } + "/v1/live/audio"
+        val raw: String
+        val connectionClient: OkHttpClient
+        val request: Request
+        try {
+            raw = EngineEndpoint.normalize(url)
+            connectionClient = ComputerPairing.client(raw)
+                .readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+            request = Request.Builder().url(raw + "/v1/live/audio").apply {
+                if (token.isNotBlank()) addHeader("Authorization", "Bearer " + token.trim())
+            }.build()
+        } catch (error: IllegalArgumentException) {
+            state = error.message.orEmpty()
+            return
+        } catch (error: IllegalStateException) {
+            state = error.message.orEmpty()
+            return
+        }
 
         val minIn = AudioRecord.getMinBufferSize(16000,
             AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -67,7 +81,7 @@ class LiveStreamController(private val context: Context) {
                 16000, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(4096, minIn * 2))
             if (capture?.state != AudioRecord.STATE_INITIALIZED) {
-                state = "تعذر تهيئة الميكروفون."; stop(); return
+                stop(); state = "تعذر تهيئة الميكروفون."; return
             }
             speaker = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder()
@@ -81,31 +95,33 @@ class LiveStreamController(private val context: Context) {
                 .build()
             speaker?.play()
         } catch (error: Exception) {
-            state = "تعذر تهيئة الصوت: " + (error.message ?: "خطأ")
             stop()
+            state = "تعذر تهيئة الصوت: " + (error.message ?: "خطأ")
             return
         }
-        val request = Request.Builder().url(destination).apply {
-            if (token.isNotBlank()) addHeader("Authorization", "Bearer " + token.trim())
-        }.build()
         running.set(true)
         active = true
         state = "جارٍ الاتصال بالمترجم الصوتي…"
         client?.dispatcher?.executorService?.shutdown()
         client?.connectionPool?.evictAll()
-        val connectionClient = ComputerPairing.client(raw).readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(20, TimeUnit.SECONDS).build()
         client = connectionClient
         socket = connectionClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 val hello = JSONObject()
                     .put("source_language", source).put("target_language", target)
                     .put("format", "pcm_s16le").put("sample_rate", 16000)
-                webSocket.send(hello.toString())
-                state = "المترجم يستمع؛ تُعالج الجمل في مقاطع كل 3.2 ثوانٍ."
-                startCapture()
+                update(webSocket) {
+                    if (!webSocket.send(hello.toString())) {
+                        stop()
+                        state = "تعذر بدء جلسة الصوت. أعد الاتصال."
+                        return@update
+                    }
+                    state = "المترجم يستمع؛ تُعالج الجمل في مقاطع كل 3.2 ثوانٍ."
+                    startCapture(webSocket)
+                }
             }
 
-            override fun onMessage(webSocket: WebSocket, text: String) {
+            override fun onMessage(webSocket: WebSocket, text: String) = update(webSocket) {
                 try {
                     val data = JSONObject(text)
                     if (data.optString("type") == "translated") {
@@ -119,51 +135,72 @@ class LiveStreamController(private val context: Context) {
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (socket !== webSocket) return
+                val output = speaker ?: return
                 // Mute mic forwarding during playback to prevent translated-audio feedback.
                 playing.set(true)
                 try {
                     val samples = bytes.toByteArray()
-                    speaker?.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
+                    output.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 } finally {
-                    playing.set(false)
+                    if (socket === webSocket) playing.set(false)
                 }
             }
 
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                state = "انقطع اتصال البث: " + (t.message ?: "اتصال غير متاح")
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = update(webSocket) {
                 stop()
+                state = if (response?.code in listOf(401, 403)) {
+                    "رفض الخادم المصادقة. تحقق من مفتاح الخادم أو أعد مسح QR."
+                } else {
+                    "انقطع اتصال البث. تحقق من اتصال الشبكة ثم أعد المحاولة."
+                }
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = update(webSocket) {
+                val previous = state
                 stop()
+                state = when {
+                    code == 1008 -> "انتهت جلسة الاقتران أو أُلغيت. أعد مسح QR."
+                    previous.startsWith("عطل") -> previous
+                    else -> "انتهى الاتصال الصوتي. يمكنك إعادة الاتصال."
+                }
             }
         })
     }
 
-    private fun startCapture() {
+    private fun update(webSocket: WebSocket, action: () -> Unit) {
+        main.post { if (socket === webSocket) action() }
+    }
+
+    private fun startCapture(webSocket: WebSocket) {
+        val recorder = capture ?: return
         thread = Thread {
             try {
-                val recorder = capture ?: return@Thread
                 recorder.startRecording()
                 val pcm = ByteArray(3200) // 100 ms at 16 kHz x 16 bit.
-                while (running.get()) {
+                while (running.get() && socket === webSocket) {
                     val count = recorder.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
-                    if (count > 0 && !playing.get()) {
-                        socket?.send(ByteString.of(*pcm.copyOf(count)))
+                    check(count >= 0)
+                    if (count > 0 && !playing.get() && socket === webSocket) {
+                        check(webSocket.queueSize() < 102400 && webSocket.send(pcm.toByteString(0, count)))
                     }
                 }
             } catch (error: Exception) {
-                if (running.get()) state = "تعذر استمرار التقاط الصوت."
+                update(webSocket) {
+                    stop()
+                    state = "تعذر استمرار إرسال الصوت. تحقق من الميكروفون والاتصال ثم أعد المحاولة."
+                }
             }
         }.also { it.name = "NEXVARY-Voice-Microphone"; it.start() }
     }
 
     fun stop() {
-        running.set(false)
+        val wasActive = running.getAndSet(false)
         active = false
         val oldSocket = socket
         socket = null
-        try { oldSocket?.close(1000, "Stopped") } catch (_: Exception) { }
+        playing.set(false)
+        try { oldSocket?.cancel() } catch (_: Exception) { }
         try { capture?.stop() } catch (_: Exception) { }
         try { capture?.release() } catch (_: Exception) { }
         capture = null
@@ -171,7 +208,7 @@ class LiveStreamController(private val context: Context) {
         speaker = null
         thread?.interrupt()
         thread = null
-        if (!state.startsWith("انقطع") && !state.startsWith("عطل")) state = "تم إيقاف الاستماع."
+        if (wasActive) state = "تم إيقاف الاستماع."
     }
 
     fun stateMessage(text: String) { state = text }

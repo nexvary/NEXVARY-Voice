@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingLanguage = savedInstanceState?.getString("speechLanguage") ?: pendingLanguage
         audio = VoiceAudioController(this)
         setContent {
             VoiceApp(audio) { language ->
@@ -30,6 +31,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("speechLanguage", pendingLanguage)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {

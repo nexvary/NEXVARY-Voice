@@ -82,3 +82,13 @@ def test_real_tls_http_and_binary_websocket_proxy():
         assert httpx.get(bridge.endpoint+'/health',verify=context,headers=headers,trust_env=False).status_code==401
     finally:
         bridge.stop();server.should_exit=True;thread.join(timeout=5);sock.close()
+
+
+def test_session_expiration_applies_to_authenticated_http():
+    state = PairingState()
+    with TestClient(relay_app(state)) as client:
+        session = client.post('/pair', json={'code': state.new_code()}).json()
+        assert session['expires_in'] == 8 * 3600
+        state.sessions[session['token']] = time.monotonic() - 1
+        result = client.get('/health', headers={'Authorization': 'Bearer ' + session['token']})
+        assert result.status_code == 401

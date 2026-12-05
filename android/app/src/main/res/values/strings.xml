@@ -146,4 +146,20 @@
     <string name="ui_143" formatted="false">"Translation ready, but device speech is unavailable."</string>
     <string name="ui_144" formatted="false">"Voice for "</string>
     <string name="ui_145" formatted="false">" is not installed on this device."</string>
+    <string name="recognition_provider">"Android speech recognition may send audio to its provider over the network."</string>
+    <string name="stop_recording">"Stop recording"</string>
+    <string name="translation_complete">"Translation complete."</string>
+    <string name="engine_authentication_failed">"Authentication failed. Check the API token or scan a new QR code."</string>
+    <string name="engine_rejected_turn">"The engine rejected the text or selected languages."</string>
+    <string name="engine_model_unavailable">"The engine or language model is unavailable. Check that the engine is running and the models are installed."</string>
+    <string name="paired_engine_verified">"Paired securely and verified the engine connection."</string>
+    <string name="paired_engine_unavailable">"Pairing succeeded. The translation engine is unavailable."</string>
+    <string name="pairing_session_expired">"The pairing session expired. Scan a new QR code."</string>
+    <string name="gateway_configured">"The gateway responded. Try a translation to check the worker."</string>
+    <string name="engine_unavailable">"The engine or translation worker is unavailable."</string>
+    <string name="engine_connection_timeout">"The connection timed out. Check that the engine is running and try again."</string>
+    <string name="engine_unreachable">"The server is unreachable. Check the address and your network connection."</string>
+    <string name="engine_tls_failed">"The server certificate could not be verified. Check the HTTPS address or scan a new QR code."</string>
+    <string name="speech_network_failed">"Speech recognition could not reach the network. You can type the text."</string>
+    <string name="speech_language_unavailable">"Speech recognition is unavailable for this language. You can type the text."</string>
 </resources>
