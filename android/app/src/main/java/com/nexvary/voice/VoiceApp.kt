@@ -556,7 +556,9 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                     Text(ui("إعداد خادم آخر يدويًا (اختياري)"),fontWeight=FontWeight.SemiBold,color=Gold)
                                     OutlinedTextField(
                                         value = endpoint, onValueChange = {
-                                            endpoint = it; connected = null
+                                            endpoint = it
+                                            connected = null
+                                            status = "ابدأ باختبار الخادم من الإعدادات."
                                             prefs.edit().putString("endpoint", it).apply()
                                         },
                                         modifier = Modifier.fillMaxWidth(),
@@ -565,7 +567,11 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                         colors = inputColors()
                                     )
                                     OutlinedTextField(
-                                        value = token, onValueChange = { token = it },
+                                        value = token, onValueChange = {
+                                            token = it
+                                            connected = null
+                                            status = "ابدأ باختبار الخادم من الإعدادات."
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                         label = { Text(ui("API Token — لا يتم حفظه")) },
                                         singleLine = true,
@@ -597,8 +603,10 @@ fun VoiceApp(audio: VoiceAudioController, onListen: (String) -> Unit) {
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
-                                                connected = false
-                                                status = voiceConnectionError(e)
+                                                if (requestEndpoint == endpoint && requestToken == token) {
+                                                    connected = false
+                                                    status = voiceConnectionError(e)
+                                                }
                                             } finally { busy = false }
                                         }
                                     }

@@ -47,6 +47,10 @@ class PairingTlsTest {
                 val protectedRequest = server.takeRequest(5, TimeUnit.SECONDS)
                 assertEquals("/v1/languages", protectedRequest?.path)
                 assertEquals("Bearer $token", protectedRequest?.getHeader("Authorization"))
+
+                ComputerPairing.forget(context)
+                assertNull(ComputerPairing.active)
+                assertNull(ComputerPairing.restore(context))
             } finally {
                 ComputerPairing.forget(context)
             }
