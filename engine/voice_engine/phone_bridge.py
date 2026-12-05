@@ -69,7 +69,7 @@ class PairingState:
             started, count = self.attempts.get(address,(now,0))
             if count >= 6 or len(self.attempts)>128: raise HTTPException(429,'Too many pairing attempts')
             self.attempts[address] = (started,count+1)
-            if not self.code or now>self.deadline or not isinstance(code,str) or not hmac.compare_digest(code,self.code):
+            if not self.code or now >= self.deadline or not isinstance(code,str) or not hmac.compare_digest(code.encode(), self.code.encode()):
                 raise HTTPException(403,'Pairing code expired or invalid')
             self.sessions = {t:e for t,e in self.sessions.items() if e>now}
             if len(self.sessions)>=4: raise HTTPException(409,'Disconnect phones before pairing more')
@@ -82,7 +82,7 @@ class PairingState:
         if not header or not header.startswith('Bearer '): return False
         token = header[7:]
         with self.lock:
-            return any(expiry>time.monotonic() and hmac.compare_digest(token,known) for known,expiry in self.sessions.items())
+            return any(expiry>time.monotonic() and hmac.compare_digest(token.encode(), known.encode()) for known,expiry in self.sessions.items())
 
     def revoke(self):
         with self.lock:
@@ -99,8 +99,11 @@ def relay_app(state: PairingState, backend='http://127.0.0.1:8000'):
 
     @app.post('/pair')
     async def pair(request: Request):
-        body = await request.body()
-        if len(body)>1024: raise HTTPException(413,'Pairing payload too large')
+        body = bytearray()
+        async for part in request.stream():
+            if len(body) + len(part) > 1024:
+                raise HTTPException(413, 'Pairing payload too large')
+            body.extend(part)
         try: code = json.loads(body).get('code')
         except (ValueError,AttributeError): raise HTTPException(400,'Invalid pairing payload')
         return {'token':state.pair(code,request.client.host if request.client else 'unknown'), 'expires_in':28800}

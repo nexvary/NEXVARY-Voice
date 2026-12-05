@@ -42,3 +42,27 @@ def test_text_websocket(fake_engine):
             assert ws.receive_json()["translated_text"] == "[en>hi] Hello"
             ws.send_text("not json")
             assert ws.receive_json()["error"] == "invalid_turn"
+
+
+def test_network_listener_requires_configured_authentication(monkeypatch):
+    monkeypatch.delenv("NEXVARY_API_TOKEN", raising=False)
+    with TestClient(app, base_url="http://192.168.1.10") as client:
+        assert client.get("/health").status_code == 503
+    monkeypatch.setenv("NEXVARY_API_TOKEN", "test-secret")
+    with TestClient(app, base_url="http://192.168.1.10") as client:
+        assert client.get("/health").status_code == 426
+    with TestClient(app, base_url="https://192.168.1.10") as client:
+        assert client.get("/health").status_code == 200
+        assert client.get("/v1/languages").status_code == 401
+        assert client.get("/v1/languages", headers={"Authorization": "Bearer test-secret"}).status_code == 200
+
+
+def test_invalid_turn_does_not_echo_transcript(fake_engine):
+    with TestClient(app) as client:
+        res = client.post("/v1/translate", json={
+            "text": {"example": "private transcript"},
+            "source_language": "ar",
+            "target_language": "en",
+        })
+        assert res.status_code == 422
+        assert res.json() == {"detail": "Invalid request fields"}
