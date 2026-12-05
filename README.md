@@ -71,7 +71,7 @@ Open **Conversation**, choose distinct languages, then type or record a sentence
 
 **بالعربية:** ابنِ التطبيق بالأوامر أعلاه وثبّت نسخة الاختبار بأمر `adb install`. على هاتف فعلي، امسح QR من الكمبيوتر على شبكة Wi‑Fi نفسها أو أدخل رابط HTTPS ورمز المصادقة في الإعدادات. افتح المحادثة واختر لغتين مختلفتين، ثم اكتب الجملة أو سجّلها وراجع النص واضغط **ترجم وانطق**. قد ترسل خدمة Android للتعرّف على الكلام الصوت إلى مزوّدها. يعتمد النطق على صوت Android المثبّت، وتعتمد الترجمة على حزم Argos للغتين. يحتاج توزيع نسخة الإصدار إلى توقيع المالك.
 
-See [Android pairing and transport](docs/SECURITY.md) and [audio workflows](docs/AUDIO_WORKFLOWS.md).
+See [Android pairing and transport](docs/SECURITY.md), [0.6.1 acceptance evidence](docs/ANDROID_0_6_1_ACCEPTANCE.md), the [physical-device test protocol in Arabic](docs/ANDROID_FIELD_TEST_AR.md), and [audio workflows](docs/AUDIO_WORKFLOWS.md).
 
 ## Other commands
 

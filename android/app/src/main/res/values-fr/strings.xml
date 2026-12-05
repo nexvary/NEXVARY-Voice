@@ -146,4 +146,20 @@
     <string name="ui_143" formatted="false">"Traduction prête, mais synthèse vocale indisponible."</string>
     <string name="ui_144" formatted="false">"Voix pour "</string>
     <string name="ui_145" formatted="false">" n’est pas installée sur cet appareil."</string>
+    <string name="recognition_provider">"La reconnaissance vocale Android peut envoyer le son à son fournisseur via le réseau."</string>
+    <string name="stop_recording">"Arrêter l’enregistrement"</string>
+    <string name="translation_complete">"Traduction terminée."</string>
+    <string name="engine_authentication_failed">"Échec de l’authentification. Vérifiez le jeton API ou scannez un nouveau code QR."</string>
+    <string name="engine_rejected_turn">"Le moteur a refusé le texte ou les langues sélectionnées."</string>
+    <string name="engine_model_unavailable">"Le moteur ou le modèle de langue est indisponible. Vérifiez que le moteur fonctionne et que les modèles sont installés."</string>
+    <string name="paired_engine_verified">"Association sécurisée effectuée et connexion au moteur vérifiée."</string>
+    <string name="paired_engine_unavailable">"Association réussie. Le moteur de traduction est indisponible."</string>
+    <string name="pairing_session_expired">"La session d’association a expiré. Scannez un nouveau code QR."</string>
+    <string name="gateway_configured">"La passerelle a répondu. Lancez une traduction pour vérifier le service de traitement."</string>
+    <string name="engine_unavailable">"Le moteur ou le service de traduction est indisponible."</string>
+    <string name="engine_connection_timeout">"Le délai de connexion est dépassé. Vérifiez que le moteur fonctionne, puis réessayez."</string>
+    <string name="engine_unreachable">"Le serveur est inaccessible. Vérifiez son adresse et votre connexion réseau."</string>
+    <string name="engine_tls_failed">"Impossible de vérifier le certificat du serveur. Vérifiez l’adresse HTTPS ou scannez un nouveau code QR."</string>
+    <string name="speech_network_failed">"La reconnaissance vocale ne peut pas accéder au réseau. Vous pouvez saisir le texte."</string>
+    <string name="speech_language_unavailable">"La reconnaissance vocale est indisponible pour cette langue. Vous pouvez saisir le texte."</string>
 </resources>

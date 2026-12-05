@@ -146,4 +146,20 @@
     <string name="ui_143" formatted="false">"Übersetzung bereit, aber Sprachausgabe nicht verfügbar."</string>
     <string name="ui_144" formatted="false">"Stimme für "</string>
     <string name="ui_145" formatted="false">" ist auf dem Gerät nicht installiert."</string>
+    <string name="recognition_provider">"Die Android-Spracherkennung kann Audio über das Netzwerk an ihren Anbieter senden."</string>
+    <string name="stop_recording">"Aufnahme beenden"</string>
+    <string name="translation_complete">"Übersetzung abgeschlossen."</string>
+    <string name="engine_authentication_failed">"Authentifizierung fehlgeschlagen. Prüfen Sie das API-Token oder scannen Sie einen neuen QR-Code."</string>
+    <string name="engine_rejected_turn">"Die Engine hat den Text oder die ausgewählten Sprachen abgelehnt."</string>
+    <string name="engine_model_unavailable">"Die Engine oder das Sprachmodell ist nicht verfügbar. Stellen Sie sicher, dass die Engine läuft und die Modelle installiert sind."</string>
+    <string name="paired_engine_verified">"Sicher gekoppelt und Verbindung zur Engine geprüft."</string>
+    <string name="paired_engine_unavailable">"Kopplung erfolgreich. Die Übersetzungsengine ist nicht verfügbar."</string>
+    <string name="pairing_session_expired">"Die Kopplungssitzung ist abgelaufen. Scannen Sie einen neuen QR-Code."</string>
+    <string name="gateway_configured">"Das Gateway hat geantwortet. Starten Sie eine Übersetzung, um den Verarbeitungsdienst zu prüfen."</string>
+    <string name="engine_unavailable">"Die Engine oder der Übersetzungsdienst ist nicht verfügbar."</string>
+    <string name="engine_connection_timeout">"Zeitüberschreitung bei der Verbindung. Prüfen Sie, ob die Engine läuft, und versuchen Sie es erneut."</string>
+    <string name="engine_unreachable">"Der Server ist nicht erreichbar. Prüfen Sie die Adresse und Ihre Netzwerkverbindung."</string>
+    <string name="engine_tls_failed">"Das Serverzertifikat konnte nicht überprüft werden. Prüfen Sie die HTTPS-Adresse oder scannen Sie einen neuen QR-Code."</string>
+    <string name="speech_network_failed">"Die Spracherkennung kann das Netzwerk nicht erreichen. Sie können den Text eingeben."</string>
+    <string name="speech_language_unavailable">"Für diese Sprache ist keine Spracherkennung verfügbar. Sie können den Text eingeben."</string>
 </resources>
